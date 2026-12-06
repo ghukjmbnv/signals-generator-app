@@ -55,6 +55,12 @@
     <PackageReference Include="ScottPlot.WPF" Version="5.1.57" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\signals-core\SignalProcessing.Core\SignalProcessing.Core.csproj">
+      <Project>{A1B2C3D4-5E6F-47A8-9B0C-1D2E3F4A5B6C}</Project>
+      <Name>SignalProcessing.Core</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
     <ApplicationDefinition Include="App.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
