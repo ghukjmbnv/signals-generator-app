@@ -10,7 +10,7 @@ using SignalProcessing.Core;
 
 namespace SignalGenerator.App
 {
-    // Этот класс управляет главным окном приложения и отображением графиков сигналов.
+    // Этот класс управляет главным окном приложения и обрабатывает ошибки ввода и исключения библиотеки.
     public partial class MainWindow : Window
     {
         private readonly List<SingleChannelSignal> _signalList = new List<SingleChannelSignal>();
@@ -24,7 +24,21 @@ namespace SignalGenerator.App
             InitializeComponent();
         }
 
-        // Метод добавляет сигнал в коллекцию и рисует его кривую на графике.
+        // Метод безопасно разбирает вещественное число с точкой или запятой.
+        private static bool TryParseInput(string text, string fieldName, out float value)
+        {
+            string normalized = (text ?? string.Empty).Trim().Replace(',', '.');
+            if (!float.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+                || float.IsNaN(value)
+                || float.IsInfinity(value))
+            {
+                MessageBox.Show($"Некорректное число в поле «{fieldName}».", "Ошибка ввода");
+                return false;
+            }
+            return true;
+        }
+
+        // Метод добавляет сигнал в список и отображает его кривую на графике.
         private void AddSignal(SingleChannelSignal signal)
         {
             _signalList.Add(signal);
@@ -56,32 +70,56 @@ namespace SignalGenerator.App
 
         private void Button_Click_Sin(object sender, RoutedEventArgs e)
         {
-            float len = float.Parse(len_textBox.Text, CultureInfo.InvariantCulture);
-            float freq = float.Parse(freq_textBox.Text, CultureInfo.InvariantCulture);
-            float period = float.Parse(period_textBox.Text, CultureInfo.InvariantCulture);
-            float phase = float.Parse(phase_textBox.Text, CultureInfo.InvariantCulture);
-            float scale = float.Parse(scale_textBox.Text, CultureInfo.InvariantCulture);
+            if (!TryParseInput(len_textBox.Text, "Длина", out float len) ||
+                !TryParseInput(freq_textBox.Text, "Частота", out float freq) ||
+                !TryParseInput(period_textBox.Text, "Период", out float period) ||
+                !TryParseInput(phase_textBox.Text, "Фаза", out float phase) ||
+                !TryParseInput(scale_textBox.Text, "Амплитуда", out float scale))
+                return;
 
-            AddSignal(Tools.Sin(len, freq, period, phase, scale));
+            try
+            {
+                AddSignal(Tools.Sin(len, freq, period, phase, scale));
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Ошибка генерации");
+            }
         }
 
         private void Button_Click_Line(object sender, RoutedEventArgs e)
         {
-            float k = float.Parse(k_textBox.Text, CultureInfo.InvariantCulture);
-            float b = float.Parse(b_textBox.Text, CultureInfo.InvariantCulture);
-            float len = float.Parse(len_textBox.Text, CultureInfo.InvariantCulture);
-            float freq = float.Parse(freq_textBox.Text, CultureInfo.InvariantCulture);
+            if (!TryParseInput(k_textBox.Text, "k", out float k) ||
+                !TryParseInput(b_textBox.Text, "b", out float b) ||
+                !TryParseInput(len_textBox.Text, "Длина", out float len) ||
+                !TryParseInput(freq_textBox.Text, "Частота", out float freq))
+                return;
 
-            AddSignal(Tools.Line(len, freq, k, b));
+            try
+            {
+                AddSignal(Tools.Line(len, freq, k, b));
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Ошибка генерации");
+            }
         }
 
         private void Button_Click_Noise(object sender, RoutedEventArgs e)
         {
-            float amplitude = float.Parse(Amplitude_textBox.Text, CultureInfo.InvariantCulture);
-            float len = float.Parse(len_textBox.Text, CultureInfo.InvariantCulture);
-            float freq = float.Parse(freq_textBox.Text, CultureInfo.InvariantCulture);
+            if (!TryParseInput(Amplitude_textBox.Text, "Размах", out float amplitude) ||
+                !TryParseInput(len_textBox.Text, "Длина", out float len) ||
+                !TryParseInput(freq_textBox.Text, "Частота", out float freq))
+                return;
 
-            AddSignal(Tools.Noise(len, freq, amplitude));
+            try
+            {
+                AddSignal(Tools.Noise(len, freq, amplitude));
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Ошибка генерации");
+            }
         }
 
         private void Button_Clear(object sender, RoutedEventArgs e)
@@ -111,7 +149,14 @@ namespace SignalGenerator.App
 
             if (saveFileDialog.ShowDialog() == true)
             {
-                SingleChannelSignalWriter.Write(_signalList.Last(), saveFileDialog.FileName);
+                try
+                {
+                    SingleChannelSignalWriter.Write(_signalList.Last(), saveFileDialog.FileName);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(ex.Message, "Ошибка сохранения");
+                }
             }
         }
 
@@ -126,7 +171,14 @@ namespace SignalGenerator.App
 
             if (myDialog.ShowDialog() == true)
             {
-                AddSignal(SingleChannelSignalReader.Read(myDialog.FileName));
+                try
+                {
+                    AddSignal(SingleChannelSignalReader.Read(myDialog.FileName));
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(ex.Message, "Ошибка загрузки");
+                }
             }
         }
 
@@ -180,14 +232,23 @@ namespace SignalGenerator.App
                 return;
             }
 
-            float windowSizeSec = float.Parse(Window_textBox.Text, CultureInfo.InvariantCulture);
-            SingleChannelSignal last = _signalList.Last();
-            int intWindowSize = (int)(windowSizeSec * last.Freq + 0.5f);
-            if (intWindowSize % 2 == 0)
-                intWindowSize++;
+            if (!TryParseInput(Window_textBox.Text, "Окно (с)", out float windowSizeSec))
+                return;
 
-            float[] result = OfflineFilter.Filter(last.Value, intWindowSize);
-            AddSignal(new SingleChannelSignal(last.Freq, result));
+            try
+            {
+                SingleChannelSignal last = _signalList.Last();
+                int intWindowSize = (int)(windowSizeSec * last.Freq + 0.5f);
+                if (intWindowSize % 2 == 0)
+                    intWindowSize++;
+
+                float[] result = OfflineFilter.Filter(last.Value, intWindowSize);
+                AddSignal(new SingleChannelSignal(last.Freq, result));
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Ошибка фильтрации");
+            }
         }
 
         private void Button_Click_Online(object sender, RoutedEventArgs e)
@@ -198,23 +259,31 @@ namespace SignalGenerator.App
                 return;
             }
 
-            float windowSizeSec = float.Parse(Window_textBox.Text, CultureInfo.InvariantCulture);
-            SingleChannelSignal last = _signalList.Last();
-            int intWindowSize = (int)(windowSizeSec * last.Freq + 0.5f);
-            float[] data = last.Value;
-            const int chunkSize = 7;
+            if (!TryParseInput(Window_textBox.Text, "Окно (с)", out float windowSizeSec))
+                return;
 
-            OnlineFilter filter = new OnlineFilter(intWindowSize);
-            List<float> result = new List<float>();
-
-            // Подаём сигнал на онлайн-фильтр фрагментами фиксированного размера.
-            for (int i = 0; i < data.Length; i += chunkSize)
+            try
             {
-                float[] chunk = data.Skip(i).Take(chunkSize).ToArray();
-                result.AddRange(filter.Filter(chunk));
-            }
+                SingleChannelSignal last = _signalList.Last();
+                int intWindowSize = (int)(windowSizeSec * last.Freq + 0.5f);
+                float[] data = last.Value;
+                const int chunkSize = 7;
 
-            AddSignal(new SingleChannelSignal(last.Freq, result.ToArray()));
+                OnlineFilter filter = new OnlineFilter(intWindowSize);
+                List<float> result = new List<float>();
+
+                for (int i = 0; i < data.Length; i += chunkSize)
+                {
+                    float[] chunk = data.Skip(i).Take(chunkSize).ToArray();
+                    result.AddRange(filter.Filter(chunk));
+                }
+
+                AddSignal(new SingleChannelSignal(last.Freq, result.ToArray()));
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Ошибка фильтрации");
+            }
         }
 
         private void Button_Click_Analyze(object sender, RoutedEventArgs e)
@@ -225,20 +294,29 @@ namespace SignalGenerator.App
                 return;
             }
 
-            float min = float.Parse(min_textBox.Text, CultureInfo.InvariantCulture);
-            float max = float.Parse(max_textBox.Text, CultureInfo.InvariantCulture);
-            float duration = float.Parse(duration_textBox.Text, CultureInfo.InvariantCulture);
-            SingleChannelSignal sig = _signalList.Last();
-            int minLength = (int)(duration * sig.Freq + 0.5f);
+            if (!TryParseInput(min_textBox.Text, "Минимум", out float min) ||
+                !TryParseInput(max_textBox.Text, "Максимум", out float max) ||
+                !TryParseInput(duration_textBox.Text, "Длительность", out float duration))
+                return;
 
-            ClearRangeMarkers();
-            _markup.Clear();
-            _markupFreq = sig.Freq;
+            try
+            {
+                SingleChannelSignal sig = _signalList.Last();
+                int minLength = (int)(duration * sig.Freq + 0.5f);
 
-            SingleChannelRangeAnalyzer analyzer = new SingleChannelRangeAnalyzer(min, max, minLength);
-            analyzer.OutOfRange += Analyzer_OutOfRange;
-            analyzer.Analyze(sig.Value);
-            WpfPlot1.Refresh();
+                ClearRangeMarkers();
+                _markup.Clear();
+                _markupFreq = sig.Freq;
+
+                SingleChannelRangeAnalyzer analyzer = new SingleChannelRangeAnalyzer(min, max, minLength);
+                analyzer.OutOfRange += Analyzer_OutOfRange;
+                analyzer.Analyze(sig.Value);
+                WpfPlot1.Refresh();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Ошибка анализа");
+            }
         }
 
         private void Analyzer_OutOfRange(object sender, OutOfRangeEventArgs e)
@@ -264,7 +342,14 @@ namespace SignalGenerator.App
 
             if (saveFileDialog.ShowDialog() == true)
             {
-                MarkupWriter.Write(_markupFreq, _markup, saveFileDialog.FileName);
+                try
+                {
+                    MarkupWriter.Write(_markupFreq, _markup, saveFileDialog.FileName);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(ex.Message, "Ошибка сохранения разметки");
+                }
             }
         }
 
@@ -279,13 +364,20 @@ namespace SignalGenerator.App
 
             if (myDialog.ShowDialog() == true)
             {
-                ClearRangeMarkers();
-                _markup = MarkupLoader.Load(myDialog.FileName, out _markupFreq);
-                foreach (OutOfRangeEventArgs element in _markup)
+                try
                 {
-                    AddRangeMarkers(element, _markupFreq);
+                    ClearRangeMarkers();
+                    _markup = MarkupLoader.Load(myDialog.FileName, out _markupFreq);
+                    foreach (OutOfRangeEventArgs element in _markup)
+                    {
+                        AddRangeMarkers(element, _markupFreq);
+                    }
+                    WpfPlot1.Refresh();
                 }
-                WpfPlot1.Refresh();
+                catch (Exception ex)
+                {
+                    MessageBox.Show(ex.Message, "Ошибка загрузки разметки");
+                }
             }
         }
 
@@ -296,8 +388,9 @@ namespace SignalGenerator.App
                 MessageBox.Show("Нет сигналов.");
                 return;
             }
+            if (!TryParseInput(upCut_textBox.Text, "Верхний порог", out float upCut))
+                return;
 
-            float upCut = float.Parse(upCut_textBox.Text, CultureInfo.InvariantCulture);
             ApplyCut(cutter => cutter.CutUp(upCut));
         }
 
@@ -308,8 +401,9 @@ namespace SignalGenerator.App
                 MessageBox.Show("Нет сигналов.");
                 return;
             }
+            if (!TryParseInput(downCut_textBox.Text, "Нижний порог", out float downCut))
+                return;
 
-            float downCut = float.Parse(downCut_textBox.Text, CultureInfo.InvariantCulture);
             ApplyCut(cutter => cutter.CutDown(downCut));
         }
 
@@ -320,23 +414,31 @@ namespace SignalGenerator.App
                 MessageBox.Show("Нет сигналов.");
                 return;
             }
+            if (!TryParseInput(upCut_textBox.Text, "Верхний порог", out float upCut) ||
+                !TryParseInput(downCut_textBox.Text, "Нижний порог", out float downCut))
+                return;
 
-            float upCut = float.Parse(upCut_textBox.Text, CultureInfo.InvariantCulture);
-            float downCut = float.Parse(downCut_textBox.Text, CultureInfo.InvariantCulture);
             ApplyCut(cutter => cutter.CutUpAndDown(upCut, downCut));
         }
 
         private void ApplyCut(Action<ThresholdCutter> action)
         {
-            int lastIndex = _signalList.Count - 1;
-            SingleChannelSignal sig = _signalList[lastIndex];
-            ThresholdCutter cutter = new ThresholdCutter();
-            cutter.SetSignal(sig);
-            action(cutter);
+            try
+            {
+                int lastIndex = _signalList.Count - 1;
+                SingleChannelSignal sig = _signalList[lastIndex];
+                ThresholdCutter cutter = new ThresholdCutter();
+                cutter.SetSignal(sig);
+                action(cutter);
 
-            WpfPlot1.Plot.Remove(_signalPlottables[lastIndex]);
-            _signalPlottables[lastIndex] = WpfPlot1.Plot.Add.ScatterLine(sig.TimeTick, sig.Value);
-            WpfPlot1.Refresh();
+                WpfPlot1.Plot.Remove(_signalPlottables[lastIndex]);
+                _signalPlottables[lastIndex] = WpfPlot1.Plot.Add.ScatterLine(sig.TimeTick, sig.Value);
+                WpfPlot1.Refresh();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Ошибка обрезки");
+            }
         }
     }
 }
