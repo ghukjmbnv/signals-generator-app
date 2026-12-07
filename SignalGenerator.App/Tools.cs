@@ -1,12 +1,10 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Linq;
 using SignalProcessing.Core;
 
 namespace SignalGenerator.App
 {
-    // Этот вспомогательный класс содержит формулы генерации сигналов и операции из задачи 2.3.
-    // Методы принимают параметры напрямую и не обращаются к элементам управления окна.
+    // Этот вспомогательный класс временно хранит формулы генерации сигналов до этапа 3.3.
+    // Операции суммирования и склеивания перенесены в SignalProcessing.Core.SignalOperations.
     internal static class Tools
     {
         // Генерирует линейный сигнал y(t) = k * t + b.
@@ -22,7 +20,7 @@ namespace SignalGenerator.App
                 y[i] = k * t + b;
             }
 
-            return new SingleChannelSignal(freq, y);
+            return new SingleChannelSignal(y, freq);
         }
 
         // Генерирует синусоидальный сигнал y(t) = scale * sin(2 * pi * (t - phase) / period).
@@ -41,14 +39,14 @@ namespace SignalGenerator.App
                 y[i] = scale * (float)Math.Sin((t - phase) * 2.0 * Math.PI / period);
             }
 
-            return new SingleChannelSignal(freq, y);
+            return new SingleChannelSignal(y, freq);
         }
 
         // Генерирует белый шум с равномерным распределением на отрезке [-amplitude, amplitude].
         public static SingleChannelSignal Noise(float len, float freq, float amplitude)
         {
             if (amplitude < 0f)
-                throw new ArgumentOutOfRangeException(nameof(amplitude), "Амплитуда шума не может быть отрицательной.");
+                throw new ArgumentOutOfRangeException(nameof(amplitude), "Размах шума не может быть отрицательным.");
 
             Random random = new Random();
             int count = (int)(len * freq + 0.5f);
@@ -59,59 +57,60 @@ namespace SignalGenerator.App
                 y[i] = (float)(random.NextDouble() * 2.0 * amplitude - amplitude);
             }
 
-            return new SingleChannelSignal(freq, y);
+            return new SingleChannelSignal(y, freq);
         }
 
-        // Выполняет поэлементное суммирование списка сигналов с одинаковой частотой.
-        public static SingleChannelSignal Summ(List<SingleChannelSignal> signalList)
+
+        // Временный метод суммирования до переноса в SignalOperations.
+        public static SingleChannelSignal Summ(System.Collections.Generic.List<SingleChannelSignal> signalList)
         {
             if (signalList == null || signalList.Count == 0)
                 return null;
 
-            float freq = signalList[0].Freq;
-            int maxLen = signalList.Select(el => el.Value.Length).Max();
+            float freq = signalList[0].Frequency;
+            int maxLen = 0;
+            for (int i = 0; i < signalList.Count; i++)
+            {
+                if (Math.Abs(signalList[i].Frequency - freq) > 1e-5f)
+                    return null;
+                if (signalList[i].Data.Length > maxLen)
+                    maxLen = signalList[i].Data.Length;
+            }
+
             float[] sumValues = new float[maxLen];
-            const double eps = 1e-5;
-
             for (int i = 0; i < signalList.Count; i++)
             {
-                if (Math.Abs(signalList[i].Freq - freq) > eps)
-                    return null;
+                for (int j = 0; j < signalList[i].Data.Length; j++)
+                    sumValues[j] += signalList[i].Data[j];
             }
 
-            for (int i = 0; i < signalList.Count; i++)
-            {
-                for (int j = 0; j < signalList[i].Value.Length; j++)
-                {
-                    sumValues[j] += signalList[i].Value[j];
-                }
-            }
-
-            return new SingleChannelSignal(freq, sumValues);
+            return new SingleChannelSignal(sumValues, freq);
         }
 
-        // Выполняет последовательную склейку сигналов с одинаковой частотой.
-        public static SingleChannelSignal Concat(List<SingleChannelSignal> signalList)
+        // Временный метод склейки до переноса в SignalOperations.
+        public static SingleChannelSignal Concat(System.Collections.Generic.List<SingleChannelSignal> signalList)
         {
             if (signalList == null || signalList.Count == 0)
                 return null;
 
-            float freq = signalList[0].Freq;
-            const double eps = 1e-5;
-
+            float freq = signalList[0].Frequency;
+            int total = 0;
             for (int i = 0; i < signalList.Count; i++)
             {
-                if (Math.Abs(signalList[i].Freq - freq) > eps)
+                if (Math.Abs(signalList[i].Frequency - freq) > 1e-5f)
                     return null;
+                total += signalList[i].Data.Length;
             }
 
-            IEnumerable<float> concatValues = new float[0];
+            float[] result = new float[total];
+            int offset = 0;
             for (int i = 0; i < signalList.Count; i++)
             {
-                concatValues = concatValues.Concat(signalList[i].Value);
+                Array.Copy(signalList[i].Data, 0, result, offset, signalList[i].Data.Length);
+                offset += signalList[i].Data.Length;
             }
 
-            return new SingleChannelSignal(freq, concatValues.ToArray());
+            return new SingleChannelSignal(result, freq);
         }
     }
 }
