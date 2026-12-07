@@ -278,7 +278,10 @@ namespace SignalGenerator.App
                 if (intWindowSize % 2 == 0)
                     intWindowSize++;
 
-                float[] result = OfflineFilter.Filter(last.Data, intWindowSize);
+                bool useMedian = FilterTypeComboBox.SelectedIndex == 1;
+                float[] result = useMedian
+                    ? OfflineMedianFilter.Filter(last.Data, intWindowSize)
+                    : OfflineFilter.Filter(last.Data, intWindowSize);
                 AddSignal(new SingleChannelSignal(result, last.Frequency));
             }
             catch (Exception ex)
@@ -305,12 +308,28 @@ namespace SignalGenerator.App
                 float[] data = last.Data;
                 const int chunkSize = 7;
 
-                OnlineFilter filter = new OnlineFilter(intWindowSize);
+                bool useMedian = FilterTypeComboBox.SelectedIndex == 1;
+                if (useMedian && intWindowSize % 2 == 0)
+                    intWindowSize++;
+
                 List<float> result = new List<float>();
-                for (int i = 0; i < data.Length; i += chunkSize)
+                if (useMedian)
                 {
-                    float[] chunk = data.Skip(i).Take(chunkSize).ToArray();
-                    result.AddRange(filter.Filter(chunk));
+                    OnlineMedianFilter medianFilter = new OnlineMedianFilter(intWindowSize);
+                    for (int i = 0; i < data.Length; i += chunkSize)
+                    {
+                        float[] chunk = data.Skip(i).Take(chunkSize).ToArray();
+                        result.AddRange(medianFilter.Filter(chunk));
+                    }
+                }
+                else
+                {
+                    OnlineFilter avgFilter = new OnlineFilter(intWindowSize);
+                    for (int i = 0; i < data.Length; i += chunkSize)
+                    {
+                        float[] chunk = data.Skip(i).Take(chunkSize).ToArray();
+                        result.AddRange(avgFilter.Filter(chunk));
+                    }
                 }
                 AddSignal(new SingleChannelSignal(result.ToArray(), last.Frequency));
             }

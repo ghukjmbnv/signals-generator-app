@@ -48,6 +48,13 @@
                 </StackPanel>
 
                 <Separator Margin="0,8" />
+                <StackPanel Orientation="Horizontal" Margin="0,4">
+                    <Label Content="Тип фильтра" VerticalAlignment="Center" />
+                    <ComboBox x:Name="FilterTypeComboBox" Width="170" SelectedIndex="0" Margin="6,0,0,0">
+                        <ComboBoxItem Content="Скользящее среднее" />
+                        <ComboBoxItem Content="Медианный" />
+                    </ComboBox>
+                </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Margin="0,4">
                     <Button Content="Оф. фильтр" Width="85" Margin="0,0,6,0" Click="Button_Click_Offline" />
