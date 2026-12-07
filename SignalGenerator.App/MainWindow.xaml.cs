@@ -210,20 +210,26 @@ namespace SignalGenerator.App
 
         private void Button_Click_Summ(object sender, RoutedEventArgs e)
         {
-            SingleChannelSignal sigSumm = Tools.Summ(_signalList);
-            if (sigSumm == null)
-                MessageBox.Show("Нет сигналов или частоты не совпадают.");
-            else
-                AddSignal(sigSumm);
+            try
+            {
+                AddSignal(SignalOperations.Sum(_signalList));
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Ошибка суммирования");
+            }
         }
 
         private void Button_Click_Concat(object sender, RoutedEventArgs e)
         {
-            SingleChannelSignal sigCon = Tools.Concat(_signalList);
-            if (sigCon == null)
-                MessageBox.Show("Нет сигналов или частоты не совпадают.");
-            else
-                AddSignal(sigCon);
+            try
+            {
+                AddSignal(SignalOperations.Concat(_signalList));
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Ошибка склейки");
+            }
         }
 
         private void Button_Click_Offline(object sender, RoutedEventArgs e)

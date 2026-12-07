@@ -59,58 +59,5 @@ namespace SignalGenerator.App
 
             return new SingleChannelSignal(y, freq);
         }
-
-
-        // Временный метод суммирования до переноса в SignalOperations.
-        public static SingleChannelSignal Summ(System.Collections.Generic.List<SingleChannelSignal> signalList)
-        {
-            if (signalList == null || signalList.Count == 0)
-                return null;
-
-            float freq = signalList[0].Frequency;
-            int maxLen = 0;
-            for (int i = 0; i < signalList.Count; i++)
-            {
-                if (Math.Abs(signalList[i].Frequency - freq) > 1e-5f)
-                    return null;
-                if (signalList[i].Data.Length > maxLen)
-                    maxLen = signalList[i].Data.Length;
-            }
-
-            float[] sumValues = new float[maxLen];
-            for (int i = 0; i < signalList.Count; i++)
-            {
-                for (int j = 0; j < signalList[i].Data.Length; j++)
-                    sumValues[j] += signalList[i].Data[j];
-            }
-
-            return new SingleChannelSignal(sumValues, freq);
-        }
-
-        // Временный метод склейки до переноса в SignalOperations.
-        public static SingleChannelSignal Concat(System.Collections.Generic.List<SingleChannelSignal> signalList)
-        {
-            if (signalList == null || signalList.Count == 0)
-                return null;
-
-            float freq = signalList[0].Frequency;
-            int total = 0;
-            for (int i = 0; i < signalList.Count; i++)
-            {
-                if (Math.Abs(signalList[i].Frequency - freq) > 1e-5f)
-                    return null;
-                total += signalList[i].Data.Length;
-            }
-
-            float[] result = new float[total];
-            int offset = 0;
-            for (int i = 0; i < signalList.Count; i++)
-            {
-                Array.Copy(signalList[i].Data, 0, result, offset, signalList[i].Data.Length);
-                offset += signalList[i].Data.Length;
-            }
-
-            return new SingleChannelSignal(result, freq);
-        }
     }
 }
