@@ -232,6 +232,34 @@ namespace SignalGenerator.App
             }
         }
 
+        // Обработчик заменяет последний добавленный сигнал его пересчитанной версией на новой частоте.
+        private void Button_Click_Resample(object sender, RoutedEventArgs e)
+        {
+            if (_signalList.Count == 0)
+            {
+                MessageBox.Show("Нет сигналов для изменения частоты.");
+                return;
+            }
+            if (!TryParseInput(newFreq_textBox.Text, "Новая частота", out float newFreq))
+                return;
+
+            try
+            {
+                int lastIndex = _signalList.Count - 1;
+                SingleChannelSignal resampled = Resampler.Resample(_signalList[lastIndex], newFreq);
+                _signalList[lastIndex] = resampled;
+
+                WpfPlot1.Plot.Remove(_signalPlottables[lastIndex]);
+                _signalPlottables[lastIndex] = WpfPlot1.Plot.Add.ScatterLine(BuildTimeAxis(resampled), resampled.Data);
+                WpfPlot1.Plot.Axes.AutoScale();
+                WpfPlot1.Refresh();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Ошибка изменения частоты");
+            }
+        }
+
         private void Button_Click_Offline(object sender, RoutedEventArgs e)
         {
             if (_signalList.Count == 0)

@@ -2,7 +2,7 @@
         xmlns:ScottPlot="clr-namespace:ScottPlot.WPF;assembly=ScottPlot.WPF"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Генератор и анализатор сигналов" Height="720" Width="980">
+        Title="Генератор и анализатор сигналов" Height="760" Width="980">
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -59,6 +59,11 @@
                 <StackPanel Orientation="Horizontal" Margin="0,4">
                     <Button Content="Сумма" Width="75" Margin="0,0,8,0" Click="Button_Click_Summ" />
                     <Button Content="Склейка" Width="75" Click="Button_Click_Concat" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,4">
+                    <Label Content="Новая частота (Гц)" VerticalAlignment="Center" />
+                    <TextBox x:Name="newFreq_textBox" Text="20" Width="55" Height="22" Margin="4,0,6,0" />
+                    <Button Content="Изменить частоту" Width="120" Click="Button_Click_Resample" />
                 </StackPanel>
 
                 <Separator Margin="0,8" />
