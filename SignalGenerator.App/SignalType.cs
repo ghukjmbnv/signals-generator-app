@@ -5,6 +5,9 @@
     {
         Sine,
         Line,
-        Noise
+        Noise,
+        Square,
+        Sawtooth,
+        Triangle
     }
 }

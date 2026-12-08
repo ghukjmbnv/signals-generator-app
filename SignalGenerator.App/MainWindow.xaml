@@ -55,6 +55,46 @@
                         <TextBox x:Name="Amplitude_textBox" Text="1" Width="60" Height="22" />
                     </StackPanel>
                 </StackPanel>
+                <StackPanel x:Name="SquarePanel" Visibility="Collapsed" Margin="0,4">
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <Label Content="Период (с)" Width="90" VerticalAlignment="Center" />
+                        <TextBox x:Name="SquarePeriodTextBox" Text="2" Width="60" Height="22" Margin="0,0,10,0" />
+                        <Label Content="Фаза (с)" Width="65" VerticalAlignment="Center" />
+                        <TextBox x:Name="SquarePhaseTextBox" Text="0" Width="60" Height="22" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <Label Content="Амплитуда" Width="90" VerticalAlignment="Center" />
+                        <TextBox x:Name="SquareAmplitudeTextBox" Text="1" Width="60" Height="22" Margin="0,0,10,0" />
+                        <Label Content="Скважн." Width="65" VerticalAlignment="Center" />
+                        <TextBox x:Name="SquareDutyTextBox" Text="0.5" Width="60" Height="22" />
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel x:Name="SawtoothPanel" Visibility="Collapsed" Margin="0,4">
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <Label Content="Период (с)" Width="90" VerticalAlignment="Center" />
+                        <TextBox x:Name="SawPeriodTextBox" Text="2" Width="60" Height="22" Margin="0,0,10,0" />
+                        <Label Content="Фаза (с)" Width="65" VerticalAlignment="Center" />
+                        <TextBox x:Name="SawPhaseTextBox" Text="0" Width="60" Height="22" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <Label Content="Амплитуда" Width="90" VerticalAlignment="Center" />
+                        <TextBox x:Name="SawAmplitudeTextBox" Text="1" Width="60" Height="22" />
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel x:Name="TrianglePanel" Visibility="Collapsed" Margin="0,4">
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <Label Content="Период (с)" Width="90" VerticalAlignment="Center" />
+                        <TextBox x:Name="TriPeriodTextBox" Text="2" Width="60" Height="22" Margin="0,0,10,0" />
+                        <Label Content="Фаза (с)" Width="65" VerticalAlignment="Center" />
+                        <TextBox x:Name="TriPhaseTextBox" Text="0" Width="60" Height="22" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <Label Content="Амплитуда" Width="90" VerticalAlignment="Center" />
+                        <TextBox x:Name="TriAmplitudeTextBox" Text="1" Width="60" Height="22" />
+                    </StackPanel>
+                </StackPanel>
 
                 <Button Content="Сгенерировать" Height="28" Margin="0,6,0,4" Click="Button_Click_Generate" />
 

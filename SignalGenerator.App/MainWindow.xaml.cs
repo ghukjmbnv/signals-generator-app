@@ -62,6 +62,9 @@ namespace SignalGenerator.App
             SinePanel.Visibility = Visibility.Collapsed;
             LinePanel.Visibility = Visibility.Collapsed;
             NoisePanel.Visibility = Visibility.Collapsed;
+            SquarePanel.Visibility = Visibility.Collapsed;
+            SawtoothPanel.Visibility = Visibility.Collapsed;
+            TrianglePanel.Visibility = Visibility.Collapsed;
 
             switch (selectedType)
             {
@@ -73,6 +76,15 @@ namespace SignalGenerator.App
                     break;
                 case SignalType.Noise:
                     NoisePanel.Visibility = Visibility.Visible;
+                    break;
+                case SignalType.Square:
+                    SquarePanel.Visibility = Visibility.Visible;
+                    break;
+                case SignalType.Sawtooth:
+                    SawtoothPanel.Visibility = Visibility.Visible;
+                    break;
+                case SignalType.Triangle:
+                    TrianglePanel.Visibility = Visibility.Visible;
                     break;
             }
         }
@@ -99,6 +111,27 @@ namespace SignalGenerator.App
                     if (!TryParseInput(Amplitude_textBox.Text, "Размах", out float range))
                         return null;
                     return new NoiseParameters { Range = range };
+                case SignalType.Square:
+                    if (!TryParseInput(SquarePeriodTextBox.Text, "Период", out float sqPeriod) ||
+                        !TryParseInput(SquarePhaseTextBox.Text, "Фаза", out float sqPhase) ||
+                        !TryParseInput(SquareAmplitudeTextBox.Text, "Амплитуда", out float sqAmp) ||
+                        !TryParseInput(SquareDutyTextBox.Text, "Скважность", out float sqDuty))
+                        return null;
+                    return new SquareParameters { Period = sqPeriod, Phase = sqPhase, Amplitude = sqAmp, DutyCycle = sqDuty };
+
+                case SignalType.Sawtooth:
+                    if (!TryParseInput(SawPeriodTextBox.Text, "Период", out float sawPeriod) ||
+                        !TryParseInput(SawPhaseTextBox.Text, "Фаза", out float sawPhase) ||
+                        !TryParseInput(SawAmplitudeTextBox.Text, "Амплитуда", out float sawAmp))
+                        return null;
+                    return new SawtoothParameters { Period = sawPeriod, Phase = sawPhase, Amplitude = sawAmp };
+
+                case SignalType.Triangle:
+                    if (!TryParseInput(TriPeriodTextBox.Text, "Период", out float triPeriod) ||
+                        !TryParseInput(TriPhaseTextBox.Text, "Фаза", out float triPhase) ||
+                        !TryParseInput(TriAmplitudeTextBox.Text, "Амплитуда", out float triAmp))
+                        return null;
+                    return new TriangleParameters { Period = triPeriod, Phase = triPhase, Amplitude = triAmp };
 
                 default:
                     return null;
