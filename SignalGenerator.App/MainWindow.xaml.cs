@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using Microsoft.Win32;
 using ScottPlot;
 using ScottPlot.Plottables;
@@ -10,7 +11,8 @@ using SignalProcessing.Core;
 
 namespace SignalGenerator.App
 {
-    // Этот класс управляет главным окном приложения и взаимодействует с библиотекой SignalProcessing.Core.
+    // Этот класс управляет главным окном приложения.
+    // Генерация сигналов выполняется через фабрику SignalGeneratorFactory без формул и конкретных классов генераторов.
     public partial class MainWindow : Window
     {
         private readonly List<SingleChannelSignal> _signalList = new List<SingleChannelSignal>();
@@ -22,9 +24,11 @@ namespace SignalGenerator.App
         public MainWindow()
         {
             InitializeComponent();
+            SignalTypeComboBox.ItemsSource = Enum.GetValues(typeof(SignalType));
+            SignalTypeComboBox.SelectedIndex = 0;
         }
 
-        // Метод строит массив моментов времени в секундах для отображения кривой на графике.
+        // Метод строит массив моментов времени (с) для отображения кривой на графике.
         private static float[] BuildTimeAxis(SingleChannelSignal signal)
         {
             float[] times = new float[signal.Data.Length];
@@ -35,7 +39,7 @@ namespace SignalGenerator.App
             return times;
         }
 
-        // Метод безопасно разбирает вещественное число с точкой или запятой.
+        // Метод безопасно считывает вещественное число с точкой или запятой.
         private static bool TryParseInput(string text, string fieldName, out float value)
         {
             string normalized = (text ?? string.Empty).Trim().Replace(',', '.');
@@ -47,6 +51,84 @@ namespace SignalGenerator.App
                 return false;
             }
             return true;
+        }
+
+        // Обработчик переключает видимость панелей параметров при смене выбранного типа сигнала.
+        private void SignalTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (SinePanel == null || !(SignalTypeComboBox.SelectedItem is SignalType selectedType))
+                return;
+
+            SinePanel.Visibility = Visibility.Collapsed;
+            LinePanel.Visibility = Visibility.Collapsed;
+            NoisePanel.Visibility = Visibility.Collapsed;
+
+            switch (selectedType)
+            {
+                case SignalType.Sine:
+                    SinePanel.Visibility = Visibility.Visible;
+                    break;
+                case SignalType.Line:
+                    LinePanel.Visibility = Visibility.Visible;
+                    break;
+                case SignalType.Noise:
+                    NoisePanel.Visibility = Visibility.Visible;
+                    break;
+            }
+        }
+
+        // Метод собирает объект параметров генератора из полей ввода активной панели.
+        private GeneratorParameters ReadParameters(SignalType type)
+        {
+            switch (type)
+            {
+                case SignalType.Sine:
+                    if (!TryParseInput(period_textBox.Text, "Период", out float period) ||
+                        !TryParseInput(phase_textBox.Text, "Фаза", out float phase) ||
+                        !TryParseInput(scale_textBox.Text, "Амплитуда", out float amplitude))
+                        return null;
+                    return new SineParameters { Period = period, Phase = phase, Amplitude = amplitude };
+
+                case SignalType.Line:
+                    if (!TryParseInput(k_textBox.Text, "k", out float k) ||
+                        !TryParseInput(b_textBox.Text, "b", out float b))
+                        return null;
+                    return new LineParameters { K = k, B = b };
+
+                case SignalType.Noise:
+                    if (!TryParseInput(Amplitude_textBox.Text, "Размах", out float range))
+                        return null;
+                    return new NoiseParameters { Range = range };
+
+                default:
+                    return null;
+            }
+        }
+
+        // Обработчик кнопки «Сгенерировать»: создаёт генератор через фабрику и строит сигнал.
+        private void Button_Click_Generate(object sender, RoutedEventArgs e)
+        {
+            if (!(SignalTypeComboBox.SelectedItem is SignalType selectedType))
+                return;
+
+            if (!TryParseInput(freq_textBox.Text, "Частота", out float samplingRate) ||
+                !TryParseInput(len_textBox.Text, "Длина", out float duration))
+                return;
+
+            GeneratorParameters parameters = ReadParameters(selectedType);
+            if (parameters == null)
+                return;
+
+            try
+            {
+                ISignalGenerator generator = SignalGeneratorFactory.Create(parameters);
+                SingleChannelSignal signal = generator.Generate(new SamplingParameters(samplingRate, duration));
+                AddSignal(signal);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Ошибка генерации");
+            }
         }
 
         private void AddSignal(SingleChannelSignal signal)
@@ -76,60 +158,6 @@ namespace SignalGenerator.App
             }
             _markerList.Clear();
             WpfPlot1.Refresh();
-        }
-
-        private void Button_Click_Sin(object sender, RoutedEventArgs e)
-        {
-            if (!TryParseInput(len_textBox.Text, "Длина", out float len) ||
-                !TryParseInput(freq_textBox.Text, "Частота", out float freq) ||
-                !TryParseInput(period_textBox.Text, "Период", out float period) ||
-                !TryParseInput(phase_textBox.Text, "Фаза", out float phase) ||
-                !TryParseInput(scale_textBox.Text, "Амплитуда", out float scale))
-                return;
-
-            try
-            {
-                AddSignal(Tools.Sin(len, freq, period, phase, scale));
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.Message, "Ошибка генерации");
-            }
-        }
-
-        private void Button_Click_Line(object sender, RoutedEventArgs e)
-        {
-            if (!TryParseInput(k_textBox.Text, "k", out float k) ||
-                !TryParseInput(b_textBox.Text, "b", out float b) ||
-                !TryParseInput(len_textBox.Text, "Длина", out float len) ||
-                !TryParseInput(freq_textBox.Text, "Частота", out float freq))
-                return;
-
-            try
-            {
-                AddSignal(Tools.Line(len, freq, k, b));
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.Message, "Ошибка генерации");
-            }
-        }
-
-        private void Button_Click_Noise(object sender, RoutedEventArgs e)
-        {
-            if (!TryParseInput(Amplitude_textBox.Text, "Размах", out float amplitude) ||
-                !TryParseInput(len_textBox.Text, "Длина", out float len) ||
-                !TryParseInput(freq_textBox.Text, "Частота", out float freq))
-                return;
-
-            try
-            {
-                AddSignal(Tools.Noise(len, freq, amplitude));
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.Message, "Ошибка генерации");
-            }
         }
 
         private void Button_Clear(object sender, RoutedEventArgs e)
@@ -232,7 +260,6 @@ namespace SignalGenerator.App
             }
         }
 
-        // Обработчик заменяет последний добавленный сигнал его пересчитанной версией на новой частоте.
         private void Button_Click_Resample(object sender, RoutedEventArgs e)
         {
             if (_signalList.Count == 0)
@@ -282,6 +309,7 @@ namespace SignalGenerator.App
                 float[] result = useMedian
                     ? OfflineMedianFilter.Filter(last.Data, intWindowSize)
                     : OfflineFilter.Filter(last.Data, intWindowSize);
+
                 AddSignal(new SingleChannelSignal(result, last.Frequency));
             }
             catch (Exception ex)
@@ -331,6 +359,7 @@ namespace SignalGenerator.App
                         result.AddRange(avgFilter.Filter(chunk));
                     }
                 }
+
                 AddSignal(new SingleChannelSignal(result.ToArray(), last.Frequency));
             }
             catch (Exception ex)
