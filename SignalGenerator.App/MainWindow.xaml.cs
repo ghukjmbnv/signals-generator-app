@@ -10,7 +10,7 @@ using SignalProcessing.Core;
 
 namespace SignalGenerator.App
 {
-    // Этот класс управляет главным окном приложения и обрабатывает ошибки ввода и исключения библиотеки.
+    // Этот класс управляет главным окном приложения и взаимодействует с библиотекой SignalProcessing.Core.
     public partial class MainWindow : Window
     {
         private readonly List<SingleChannelSignal> _signalList = new List<SingleChannelSignal>();
@@ -22,6 +22,17 @@ namespace SignalGenerator.App
         public MainWindow()
         {
             InitializeComponent();
+        }
+
+        // Метод строит массив моментов времени в секундах для отображения кривой на графике.
+        private static float[] BuildTimeAxis(SingleChannelSignal signal)
+        {
+            float[] times = new float[signal.Data.Length];
+            for (int i = 0; i < times.Length; i++)
+            {
+                times[i] = i / signal.Frequency;
+            }
+            return times;
         }
 
         // Метод безопасно разбирает вещественное число с точкой или запятой.
@@ -38,11 +49,10 @@ namespace SignalGenerator.App
             return true;
         }
 
-        // Метод добавляет сигнал в список и отображает его кривую на графике.
         private void AddSignal(SingleChannelSignal signal)
         {
             _signalList.Add(signal);
-            IPlottable line = WpfPlot1.Plot.Add.ScatterLine(signal.TimeTick, signal.Value);
+            IPlottable line = WpfPlot1.Plot.Add.ScatterLine(BuildTimeAxis(signal), signal.Data);
             _signalPlottables.Add(line);
             WpfPlot1.Plot.Axes.AutoScale();
             WpfPlot1.Refresh();
@@ -200,27 +210,53 @@ namespace SignalGenerator.App
 
         private void Button_Click_Summ(object sender, RoutedEventArgs e)
         {
-            SingleChannelSignal sigSumm = Tools.Summ(_signalList);
-            if (sigSumm == null)
+            try
             {
-                MessageBox.Show("Нет сигналов или частоты не совпадают.");
+                AddSignal(SignalOperations.Sum(_signalList));
             }
-            else
+            catch (Exception ex)
             {
-                AddSignal(sigSumm);
+                MessageBox.Show(ex.Message, "Ошибка суммирования");
             }
         }
 
         private void Button_Click_Concat(object sender, RoutedEventArgs e)
         {
-            SingleChannelSignal sigCon = Tools.Concat(_signalList);
-            if (sigCon == null)
+            try
             {
-                MessageBox.Show("Нет сигналов или частоты не совпадают.");
+                AddSignal(SignalOperations.Concat(_signalList));
             }
-            else
+            catch (Exception ex)
             {
-                AddSignal(sigCon);
+                MessageBox.Show(ex.Message, "Ошибка склейки");
+            }
+        }
+
+        // Обработчик заменяет последний добавленный сигнал его пересчитанной версией на новой частоте.
+        private void Button_Click_Resample(object sender, RoutedEventArgs e)
+        {
+            if (_signalList.Count == 0)
+            {
+                MessageBox.Show("Нет сигналов для изменения частоты.");
+                return;
+            }
+            if (!TryParseInput(newFreq_textBox.Text, "Новая частота", out float newFreq))
+                return;
+
+            try
+            {
+                int lastIndex = _signalList.Count - 1;
+                SingleChannelSignal resampled = Resampler.Resample(_signalList[lastIndex], newFreq);
+                _signalList[lastIndex] = resampled;
+
+                WpfPlot1.Plot.Remove(_signalPlottables[lastIndex]);
+                _signalPlottables[lastIndex] = WpfPlot1.Plot.Add.ScatterLine(BuildTimeAxis(resampled), resampled.Data);
+                WpfPlot1.Plot.Axes.AutoScale();
+                WpfPlot1.Refresh();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Ошибка изменения частоты");
             }
         }
 
@@ -238,12 +274,15 @@ namespace SignalGenerator.App
             try
             {
                 SingleChannelSignal last = _signalList.Last();
-                int intWindowSize = (int)(windowSizeSec * last.Freq + 0.5f);
+                int intWindowSize = (int)(windowSizeSec * last.Frequency + 0.5f);
                 if (intWindowSize % 2 == 0)
                     intWindowSize++;
 
-                float[] result = OfflineFilter.Filter(last.Value, intWindowSize);
-                AddSignal(new SingleChannelSignal(last.Freq, result));
+                bool useMedian = FilterTypeComboBox.SelectedIndex == 1;
+                float[] result = useMedian
+                    ? OfflineMedianFilter.Filter(last.Data, intWindowSize)
+                    : OfflineFilter.Filter(last.Data, intWindowSize);
+                AddSignal(new SingleChannelSignal(result, last.Frequency));
             }
             catch (Exception ex)
             {
@@ -265,20 +304,34 @@ namespace SignalGenerator.App
             try
             {
                 SingleChannelSignal last = _signalList.Last();
-                int intWindowSize = (int)(windowSizeSec * last.Freq + 0.5f);
-                float[] data = last.Value;
+                int intWindowSize = (int)(windowSizeSec * last.Frequency + 0.5f);
+                float[] data = last.Data;
                 const int chunkSize = 7;
 
-                OnlineFilter filter = new OnlineFilter(intWindowSize);
+                bool useMedian = FilterTypeComboBox.SelectedIndex == 1;
+                if (useMedian && intWindowSize % 2 == 0)
+                    intWindowSize++;
+
                 List<float> result = new List<float>();
-
-                for (int i = 0; i < data.Length; i += chunkSize)
+                if (useMedian)
                 {
-                    float[] chunk = data.Skip(i).Take(chunkSize).ToArray();
-                    result.AddRange(filter.Filter(chunk));
+                    OnlineMedianFilter medianFilter = new OnlineMedianFilter(intWindowSize);
+                    for (int i = 0; i < data.Length; i += chunkSize)
+                    {
+                        float[] chunk = data.Skip(i).Take(chunkSize).ToArray();
+                        result.AddRange(medianFilter.Filter(chunk));
+                    }
                 }
-
-                AddSignal(new SingleChannelSignal(last.Freq, result.ToArray()));
+                else
+                {
+                    OnlineFilter avgFilter = new OnlineFilter(intWindowSize);
+                    for (int i = 0; i < data.Length; i += chunkSize)
+                    {
+                        float[] chunk = data.Skip(i).Take(chunkSize).ToArray();
+                        result.AddRange(avgFilter.Filter(chunk));
+                    }
+                }
+                AddSignal(new SingleChannelSignal(result.ToArray(), last.Frequency));
             }
             catch (Exception ex)
             {
@@ -302,15 +355,15 @@ namespace SignalGenerator.App
             try
             {
                 SingleChannelSignal sig = _signalList.Last();
-                int minLength = (int)(duration * sig.Freq + 0.5f);
+                int minLength = (int)(duration * sig.Frequency + 0.5f);
 
                 ClearRangeMarkers();
                 _markup.Clear();
-                _markupFreq = sig.Freq;
+                _markupFreq = sig.Frequency;
 
                 SingleChannelRangeAnalyzer analyzer = new SingleChannelRangeAnalyzer(min, max, minLength);
                 analyzer.OutOfRange += Analyzer_OutOfRange;
-                analyzer.Analyze(sig.Value);
+                analyzer.Analyze(sig.Data);
                 WpfPlot1.Refresh();
             }
             catch (Exception ex)
@@ -432,7 +485,7 @@ namespace SignalGenerator.App
                 action(cutter);
 
                 WpfPlot1.Plot.Remove(_signalPlottables[lastIndex]);
-                _signalPlottables[lastIndex] = WpfPlot1.Plot.Add.ScatterLine(sig.TimeTick, sig.Value);
+                _signalPlottables[lastIndex] = WpfPlot1.Plot.Add.ScatterLine(BuildTimeAxis(sig), sig.Data);
                 WpfPlot1.Refresh();
             }
             catch (Exception ex)
