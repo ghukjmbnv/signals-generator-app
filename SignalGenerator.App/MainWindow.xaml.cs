@@ -11,24 +11,114 @@ using SignalProcessing.Core;
 
 namespace SignalGenerator.App
 {
-    // Этот класс управляет главным окном приложения.
-    // Генерация сигналов выполняется через фабрику SignalGeneratorFactory без формул и конкретных классов генераторов.
+    // Этот класс управляет главным окном приложения: генерацией, обработкой и анализом пересечений порога.
     public partial class MainWindow : Window
     {
         private readonly List<SingleChannelSignal> _signalList = new List<SingleChannelSignal>();
         private readonly List<IPlottable> _signalPlottables = new List<IPlottable>();
         private List<OutOfRangeEventArgs> _markup = new List<OutOfRangeEventArgs>();
-        private readonly List<VerticalLine> _markerList = new List<VerticalLine>();
+        private readonly List<VerticalLine> _rangeMarkerList = new List<VerticalLine>();
         private float _markupFreq;
+
+        private readonly ThresholdAnalyzer _analyzer = new ThresholdAnalyzer();
+        private SignalMarkerRenderer _markerRenderer;
+        private SignalAnalysisResult _analysisResult;
+        private readonly CrossingCounter _crossingCounter = new CrossingCounter();
+        private readonly PeriodEstimator _periodEstimator = new PeriodEstimator();
 
         public MainWindow()
         {
             InitializeComponent();
+            _markerRenderer = new SignalMarkerRenderer(WpfPlot1.Plot);
+
+            // Подписка на событие MarkerDetected выполняется строго один раз в конструкторе окна.
+            _analyzer.MarkerDetected += ShowMarker;
+            _analyzer.MarkerDetected += AppendMarkerRow;
+            _analyzer.MarkerDetected += _crossingCounter.OnMarkerDetected;
+            _analyzer.MarkerDetected += _periodEstimator.OnMarkerDetected;
+
             SignalTypeComboBox.ItemsSource = Enum.GetValues(typeof(SignalType));
             SignalTypeComboBox.SelectedIndex = 0;
         }
 
-        // Метод строит массив моментов времени (с) для отображения кривой на графике.
+        // Обработчик события MarkerDetected отображает графический маркер на графике.
+        private void ShowMarker(object sender, MarkerDetectedEventArgs e)
+        {
+            _markerRenderer.AddMarker(e.Time, e.Value, e.Marker.Direction);
+        }
+
+        // Обработчик события MarkerDetected добавляет строку с описанием пересечения в список.
+        private void AppendMarkerRow(object sender, MarkerDetectedEventArgs e)
+        {
+            string directionText = e.Marker.Direction == CrossingDirection.Up ? "вверх" : "вниз";
+            string row = $"{e.Time:F3} с; {e.Value:G}; {directionText}";
+            MarkerListBox.Items.Add(row);
+        }
+
+        // Метод согласованно очищает все результаты анализа пересечений, сохраняя кривые сигналов.
+        private void ClearAnalysis()
+        {
+            if (_markerRenderer != null)
+            {
+                _markerRenderer.ClearMarkers();
+            }
+            if (MarkerListBox != null)
+            {
+                MarkerListBox.Items.Clear();
+            }
+            if (SummaryTextBlock != null)
+            {
+                SummaryTextBlock.Text = string.Empty;
+            }
+            _analysisResult = null;
+            _crossingCounter.Reset();
+            _periodEstimator.Reset();
+            if (CrossingStatsTextBlock != null)
+                CrossingStatsTextBlock.Text = string.Empty;
+            if (PeriodEstimateTextBlock != null)
+                PeriodEstimateTextBlock.Text = string.Empty;
+        }
+
+        // Обработчик кнопки «Найти пересечения»: анализирует последнюю добавленную кривую.
+        private void Button_Click_FindCrossings(object sender, RoutedEventArgs e)
+        {
+            if (_signalList.Count == 0)
+            {
+                MessageBox.Show("Нет сигналов для анализа пересечений.");
+                return;
+            }
+
+            if (!TryParseInput(ThresholdTextBox.Text, "Порог", out float threshold))
+                return;
+
+            SingleChannelSignal signal = _signalList.Last();
+            ClearAnalysis();
+            try
+            {
+                _analysisResult = _analyzer.Analyze(signal, threshold);
+                SummaryTextBlock.Text = $"Найдено пересечений: {_analysisResult.Markers.Count}";
+                CrossingStatsTextBlock.Text = $"Вверх: {_crossingCounter.UpCount}, вниз: {_crossingCounter.DownCount}";
+                PeriodEstimateTextBlock.Text = _periodEstimator.EstimatedPeriod.HasValue
+                    ? $"Оценка периода: {_periodEstimator.EstimatedPeriod.Value:F3} с"
+                    : "Оценка периода: не определена";
+            }
+            catch (ArgumentException ex)
+            {
+                ClearAnalysis();
+                MessageBox.Show(ex.Message, "Ошибка анализа пересечений");
+            }
+
+            WpfPlot1.Refresh();
+        }
+
+        // Обработчик кнопки «Очистить маркеры»: сбрасывает разметку и один раз обновляет график.
+        private void Button_Click_ClearMarkers(object sender, RoutedEventArgs e)
+        {
+            ClearAnalysis();
+            WpfPlot1.Refresh();
+        }
+
+        // Метод строит ось времени (с) для отрисовки кривой сигнала.
         private static float[] BuildTimeAxis(SingleChannelSignal signal)
         {
             float[] times = new float[signal.Data.Length];
@@ -39,7 +129,7 @@ namespace SignalGenerator.App
             return times;
         }
 
-        // Метод безопасно считывает вещественное число с точкой или запятой.
+        // Метод безопасно разбирает вещественное число и отсеивает NaN и бесконечность.
         private static bool TryParseInput(string text, string fieldName, out float value)
         {
             string normalized = (text ?? string.Empty).Trim().Replace(',', '.');
@@ -53,7 +143,6 @@ namespace SignalGenerator.App
             return true;
         }
 
-        // Обработчик переключает видимость панелей параметров при смене выбранного типа сигнала.
         private void SignalTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (SinePanel == null || !(SignalTypeComboBox.SelectedItem is SignalType selectedType))
@@ -89,7 +178,6 @@ namespace SignalGenerator.App
             }
         }
 
-        // Метод собирает объект параметров генератора из полей ввода активной панели.
         private GeneratorParameters ReadParameters(SignalType type)
         {
             switch (type)
@@ -111,6 +199,7 @@ namespace SignalGenerator.App
                     if (!TryParseInput(Amplitude_textBox.Text, "Размах", out float range))
                         return null;
                     return new NoiseParameters { Range = range };
+
                 case SignalType.Square:
                     if (!TryParseInput(SquarePeriodTextBox.Text, "Период", out float sqPeriod) ||
                         !TryParseInput(SquarePhaseTextBox.Text, "Фаза", out float sqPhase) ||
@@ -138,7 +227,6 @@ namespace SignalGenerator.App
             }
         }
 
-        // Обработчик кнопки «Сгенерировать»: создаёт генератор через фабрику и строит сигнал.
         private void Button_Click_Generate(object sender, RoutedEventArgs e)
         {
             if (!(SignalTypeComboBox.SelectedItem is SignalType selectedType))
@@ -164,8 +252,10 @@ namespace SignalGenerator.App
             }
         }
 
+        // Добавление новой кривой всегда очищает прежнюю разметку пересечений.
         private void AddSignal(SingleChannelSignal signal)
         {
+            ClearAnalysis();
             _signalList.Add(signal);
             IPlottable line = WpfPlot1.Plot.Add.ScatterLine(BuildTimeAxis(signal), signal.Data);
             _signalPlottables.Add(line);
@@ -179,26 +269,27 @@ namespace SignalGenerator.App
             VerticalLine end = WpfPlot1.Plot.Add.VerticalLine(range.End / freq);
             start.Color = Colors.Red;
             end.Color = Colors.Red;
-            _markerList.Add(start);
-            _markerList.Add(end);
+            _rangeMarkerList.Add(start);
+            _rangeMarkerList.Add(end);
         }
 
         private void ClearRangeMarkers()
         {
-            foreach (VerticalLine marker in _markerList)
+            foreach (VerticalLine marker in _rangeMarkerList)
             {
                 WpfPlot1.Plot.Remove(marker);
             }
-            _markerList.Clear();
+            _rangeMarkerList.Clear();
             WpfPlot1.Refresh();
         }
 
         private void Button_Clear(object sender, RoutedEventArgs e)
         {
+            ClearAnalysis();
             _signalList.Clear();
             _signalPlottables.Clear();
             _markup.Clear();
-            _markerList.Clear();
+            _rangeMarkerList.Clear();
             WpfPlot1.Plot.Clear();
             WpfPlot1.Refresh();
         }
@@ -261,6 +352,7 @@ namespace SignalGenerator.App
                 return;
             }
 
+            ClearAnalysis();
             ClearRangeMarkers();
             int lastIndex = _signalList.Count - 1;
             WpfPlot1.Plot.Remove(_signalPlottables[lastIndex]);
@@ -305,6 +397,7 @@ namespace SignalGenerator.App
 
             try
             {
+                ClearAnalysis();
                 int lastIndex = _signalList.Count - 1;
                 SingleChannelSignal resampled = Resampler.Resample(_signalList[lastIndex], newFreq);
                 _signalList[lastIndex] = resampled;
@@ -540,6 +633,7 @@ namespace SignalGenerator.App
         {
             try
             {
+                ClearAnalysis();
                 int lastIndex = _signalList.Count - 1;
                 SingleChannelSignal sig = _signalList[lastIndex];
                 ThresholdCutter cutter = new ThresholdCutter();

@@ -29,3 +29,5 @@ https://github.com/ghukjmbnv/signals-core
 - Суммирование (`SignalOperations.Sum`), склейка (`SignalOperations.Concat`) и изменение частоты квантования (`Resampler.Resample`).
 - Офлайн- и онлайн-фильтрация скользящим средним и медианным фильтром.
 - Сохранение и загрузка сигналов в текстовый файл (`.csv`), анализ выхода за диапазон и пороговая обрезка.
+
+- Поиск пересечений заданного порога (`ThresholdAnalyzer` + событие `MarkerDetected`): отображение зелёных/красных меток через `SignalMarkerRenderer`, вывод списка пересечений, подсчёт направлений (`CrossingCounter`) и оценка среднего периода (`PeriodEstimator`).
