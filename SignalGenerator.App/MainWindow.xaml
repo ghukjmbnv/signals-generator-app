@@ -111,6 +111,8 @@
                 </StackPanel>
 
                 <TextBlock x:Name="SummaryTextBlock" Margin="0,2" FontWeight="SemiBold" />
+                <TextBlock x:Name="CrossingStatsTextBlock" Margin="0,2" />
+                <TextBlock x:Name="PeriodEstimateTextBlock" Margin="0,2" />
                 <ListBox x:Name="MarkerListBox" Height="110" Margin="0,4" />
 
                 <Separator Margin="0,8" />

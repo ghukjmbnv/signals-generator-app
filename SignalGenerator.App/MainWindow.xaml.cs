@@ -23,6 +23,8 @@ namespace SignalGenerator.App
         private readonly ThresholdAnalyzer _analyzer = new ThresholdAnalyzer();
         private SignalMarkerRenderer _markerRenderer;
         private SignalAnalysisResult _analysisResult;
+        private readonly CrossingCounter _crossingCounter = new CrossingCounter();
+        private readonly PeriodEstimator _periodEstimator = new PeriodEstimator();
 
         public MainWindow()
         {
@@ -32,6 +34,8 @@ namespace SignalGenerator.App
             // Подписка на событие MarkerDetected выполняется строго один раз в конструкторе окна.
             _analyzer.MarkerDetected += ShowMarker;
             _analyzer.MarkerDetected += AppendMarkerRow;
+            _analyzer.MarkerDetected += _crossingCounter.OnMarkerDetected;
+            _analyzer.MarkerDetected += _periodEstimator.OnMarkerDetected;
 
             SignalTypeComboBox.ItemsSource = Enum.GetValues(typeof(SignalType));
             SignalTypeComboBox.SelectedIndex = 0;
@@ -67,6 +71,12 @@ namespace SignalGenerator.App
                 SummaryTextBlock.Text = string.Empty;
             }
             _analysisResult = null;
+            _crossingCounter.Reset();
+            _periodEstimator.Reset();
+            if (CrossingStatsTextBlock != null)
+                CrossingStatsTextBlock.Text = string.Empty;
+            if (PeriodEstimateTextBlock != null)
+                PeriodEstimateTextBlock.Text = string.Empty;
         }
 
         // Обработчик кнопки «Найти пересечения»: анализирует последнюю добавленную кривую.
@@ -87,6 +97,10 @@ namespace SignalGenerator.App
             {
                 _analysisResult = _analyzer.Analyze(signal, threshold);
                 SummaryTextBlock.Text = $"Найдено пересечений: {_analysisResult.Markers.Count}";
+                CrossingStatsTextBlock.Text = $"Вверх: {_crossingCounter.UpCount}, вниз: {_crossingCounter.DownCount}";
+                PeriodEstimateTextBlock.Text = _periodEstimator.EstimatedPeriod.HasValue
+                    ? $"Оценка периода: {_periodEstimator.EstimatedPeriod.Value:F3} с"
+                    : "Оценка периода: не определена";
             }
             catch (ArgumentException ex)
             {
